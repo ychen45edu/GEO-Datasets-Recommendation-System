@@ -302,10 +302,10 @@ def compute_sim(
 
 
 def preaggregate_all(
-    csv_path: Path, feature_cols: list[str], agg_fns: tuple[str, ...]
+    csv_path: str, feature_cols: list[str], agg_fns: tuple[str, ...]
 ) -> pd.DataFrame:
     """Read similarity CSV once and compute all aggregations per (author_id, test) in a single pass."""
-    if not csv_path.exists():
+    if not os.path.exists(csv_path):
         raise FileNotFoundError(f"Input file not found: {csv_path}")
 
     needed_cols = {"author_id", "test", "label", *feature_cols}
@@ -381,8 +381,8 @@ def evaluate_thresholds(
 
 
 def run_evaluation(
-    input_csv: Path = Path("../test/similarity_scores.csv"),
-    out_path: Path = Path("../test/evaluation"),
+    input_csv: str = "../test/similarity_scores.csv",
+    out_path: str = "../test/evaluation",
 ) -> None:
     """Pre-aggregate combined similarity CSV and export threshold evaluation metrics."""
     feature_groups = {
@@ -397,8 +397,8 @@ def run_evaluation(
     is_pos = agg_df[("label", "first")].to_numpy(dtype=bool)
 
     for folder_name, group_cols in feature_groups.items():
-        target_dir = out_path / folder_name
-        target_dir.mkdir(parents=True, exist_ok=True)
+        target_dir = os.path.join(out_path, folder_name)
+        os.makedirs(target_dir, exist_ok=True)
 
         combinations = (
             (agg_fn, feature_col)
@@ -412,7 +412,8 @@ def run_evaluation(
                 else np.array([], dtype=float)
             )
             results = evaluate_thresholds(scores, is_pos, feature_col, agg_fn, thresholds)
-            results.to_csv(target_dir / f"{idx}_{feature_col}_{agg_fn}.csv", index=False)
+            output_file = os.path.join(target_dir, f"{idx}_{feature_col}_{agg_fn}.csv")
+            results.to_csv(output_file, index=False)
 
 if __name__ == "__main__":
     # compute_sim(
