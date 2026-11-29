@@ -219,86 +219,83 @@ def get_unique_authors(train_csv_path="train.csv"):
     )
 
 def compute_sim(
-    output_dir: str,
-    train_csv_path: str,
-    test_csv_path: str,
-    database_path: str,
-    output_filename: str = "similarity_scores.csv",
-) -> str | None:
-    print("[INFO] Loading historical_set and test_set CSVs...")
-    train_df = load_historical_set(train_csv_path)
-    test_df = load_test_set(test_csv_path)
+    output_dir,
+    train_csv_path,
+    test_csv_path,
+    database_path,
+    output_filename="all_authors_recommendations.csv",
+):
+    def load_split(path):
+        df = pd.read_csv(path, dtype={"author_id": str, "gse_id": str}).dropna(subset=["author_id", "gse_id"])
+        df["author_id"] = df["author_id"].str.strip()
+        df["gse_id"] = df["gse_id"].str.strip()
+        return df.drop_duplicates(subset=["author_id", "gse_id"])
 
-    all_train_authors = train_df["author_id"].drop_duplicates().tolist()
-    if not all_train_authors:
-        print("[ERROR] No valid author_ids found in historical_set.csv.")
+    train_df = load_split(train_csv_path)
+    test_df = load_split(test_csv_path)
+    if train_df.empty:
+        print("[ERROR] No valid author_ids found in train.csv.")
         return None
+
+    labels = test_df.get("label", pd.Series("", index=test_df.index))
+    test_df["label_bool"] = labels.fillna("").astype(str).str.strip().str.upper().isin({"TRUE", "1", "1.0"})
 
     train_by_author = train_df.groupby("author_id")["gse_id"].apply(list).to_dict()
     test_by_author = {
-        author_id: (grp["gse_id"].tolist(), dict(zip(grp["gse_id"], grp["label_bool"])))
-        for author_id, grp in test_df.groupby("author_id")
+        aid: (grp["gse_id"].tolist(), dict(zip(grp["gse_id"], grp["label_bool"])))
+        for aid, grp in test_df.groupby("author_id")
     }
 
-    needed_gse_ids = pd.concat([train_df["gse_id"], test_df["gse_id"]]).unique().tolist()
-    print(f"[INFO] Fetching metadata for {len(needed_gse_ids)} unique series from {database_path}...")
-    metadata_map = fetch_all_series_metadata(database_path, needed_gse_ids)
+    helper = LargeScale5Features(author_id="", db_path=database_path)
+    all_gse_ids = pd.concat([train_df["gse_id"], test_df["gse_id"]]).unique().tolist()
+    metadata_map = {
+        k: v
+        for i in range(0, len(all_gse_ids), 900)
+        for k, v in helper.fetch_series_metadata(all_gse_ids[i : i + 900]).items()
+    }
 
     os.makedirs(output_dir, exist_ok=True)
     output_file = os.path.join(output_dir, output_filename)
-    if os.path.exists(output_file):
-        os.remove(output_file)
+    total_rows = written_authors = skipped_no_test = skipped_no_meta = 0
+    author_ids = list(train_by_author)
 
-    total_rows = 0
-    written_authors = 0
-    header_written = False
-    skip_reasons = {"not_in_test_set": 0, "missing_db_metadata": 0}
-
-    print(
-        f"[INFO] Authors in historical_set: {len(all_train_authors)} | "
-        f"Authors in test_set: {len(test_by_author)}"
-    )
-
-    for idx, author_id in enumerate(all_train_authors, start=1):
+    print(f"[INFO] Processing {len(author_ids)} train authors ({len(test_by_author)} in test_set)...")
+    for idx, author_id in enumerate(author_ids, start=1):
         if author_id not in test_by_author:
-            skip_reasons["not_in_test_set"] += 1
+            skipped_no_test += 1
             continue
 
-        train_ls = train_by_author[author_id]
         test_ls, test_label_map = test_by_author[author_id]
-        results = []
-
-        for gseid_test in test_ls:
-            test_meta = metadata_map.get(gseid_test)
-            if not test_meta:
-                continue
-            for gseid_train in train_ls:
-                train_meta = metadata_map.get(gseid_train)
-                if not train_meta:
-                    continue
-
-                row = {"train": gseid_train, "test": gseid_test}
-                row.update(calculate_pair_scores(train_meta, test_meta))
-                results.append(row)
+        results = [
+            {
+                "train": g_train,
+                "test": g_test,
+                **LargeScale5Features.calculate_pair_scores(metadata_map[g_train], metadata_map[g_test]),
+            }
+            for g_test in test_ls
+            if g_test in metadata_map
+            for g_train in train_by_author[author_id]
+            if g_train in metadata_map
+        ]
 
         if not results:
-            skip_reasons["missing_db_metadata"] += 1
+            skipped_no_meta += 1
             continue
 
         df = pd.DataFrame(results)
         df["author_id"] = author_id
         df["label"] = df["test"].map(test_label_map).fillna(False).astype(bool)
 
-        df.to_csv(output_file, mode="a", header=not header_written, index=False)
-        header_written = True
+        is_first = written_authors == 0
+        df.to_csv(output_file, mode="w" if is_first else "a", header=is_first, index=False)
         total_rows += len(df)
         written_authors += 1
 
-        if idx % 100 == 0 or idx == len(all_train_authors):
-            print(f"[INFO] Progress: {idx}/{len(all_train_authors)} checked | {written_authors} written...")
+        if idx % 100 == 0 or idx == len(author_ids):
+            print(f"[INFO] Processed {idx}/{len(author_ids)} authors ({written_authors} written)...")
 
     print(f"\n[SUCCESS] Exported {total_rows} rows across {written_authors} authors.")
-    print(f"[DIAGNOSTICS] Skipped authors breakdown: {skip_reasons}")
+    print(f"[INFO] Skipped — not in test_set: {skipped_no_test} | missing DB metadata: {skipped_no_meta}")
     print(f"[FILE] Saved to: {os.path.abspath(output_file)}\n")
     return output_file
 
