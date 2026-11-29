@@ -218,48 +218,89 @@ def get_unique_authors(train_csv_path="train.csv"):
         .tolist()
     )
 
-def compute_sim(output_dir,train_csv_path,test_csv_path,database_path,output_filename="all_authors_recommendations.csv"):
-    author_ids = get_unique_authors(train_csv_path)
-    if not author_ids:
-        print("[ERROR] No valid author_ids found in train.csv.")
+def compute_sim(
+    output_dir: str,
+    train_csv_path: str,
+    test_csv_path: str,
+    database_path: str,
+    output_filename: str = "similarity_scores.csv",
+) -> str | None:
+    print("[INFO] Loading historical_set and test_set CSVs...")
+    train_df = load_historical_set(train_csv_path)
+    test_df = load_test_set(test_csv_path)
+
+    all_train_authors = train_df["author_id"].drop_duplicates().tolist()
+    if not all_train_authors:
+        print("[ERROR] No valid author_ids found in historical_set.csv.")
         return None
+
+    train_by_author = train_df.groupby("author_id")["gse_id"].apply(list).to_dict()
+    test_by_author = {
+        author_id: (grp["gse_id"].tolist(), dict(zip(grp["gse_id"], grp["label_bool"])))
+        for author_id, grp in test_df.groupby("author_id")
+    }
+
+    needed_gse_ids = pd.concat([train_df["gse_id"], test_df["gse_id"]]).unique().tolist()
+    print(f"[INFO] Fetching metadata for {len(needed_gse_ids)} unique series from {database_path}...")
+    metadata_map = fetch_all_series_metadata(database_path, needed_gse_ids)
 
     os.makedirs(output_dir, exist_ok=True)
     output_file = os.path.join(output_dir, output_filename)
-
-    # Remove an existing file so reruns don't append duplicate rows
     if os.path.exists(output_file):
         os.remove(output_file)
 
     total_rows = 0
+    written_authors = 0
     header_written = False
+    skip_reasons = {"not_in_test_set": 0, "missing_db_metadata": 0}
 
-    print(f"[INFO] Found {len(author_ids)} unique authors. Starting batch generation...")
-    for idx, author_id in enumerate(author_ids, start=1):
-        print(f"[INFO] Processing author {idx}/{len(author_ids)}: {author_id}")
-        df = compute_all_pairs_df(
-            author_id,
-            database_path=database_path,
-            train_csv_path=train_csv_path,
-            test_csv_path=test_csv_path,
-        )
+    print(
+        f"[INFO] Authors in historical_set: {len(all_train_authors)} | "
+        f"Authors in test_set: {len(test_by_author)}"
+    )
 
-        if df.empty:
+    for idx, author_id in enumerate(all_train_authors, start=1):
+        if author_id not in test_by_author:
+            skip_reasons["not_in_test_set"] += 1
             continue
 
-        df.to_csv(
-            output_file,
-            mode="a",
-            header=not header_written,
-            index=False,
-        )
+        train_ls = train_by_author[author_id]
+        test_ls, test_label_map = test_by_author[author_id]
+        results = []
+
+        for gseid_test in test_ls:
+            test_meta = metadata_map.get(gseid_test)
+            if not test_meta:
+                continue
+            for gseid_train in train_ls:
+                train_meta = metadata_map.get(gseid_train)
+                if not train_meta:
+                    continue
+
+                row = {"train": gseid_train, "test": gseid_test}
+                row.update(calculate_pair_scores(train_meta, test_meta))
+                results.append(row)
+
+        if not results:
+            skip_reasons["missing_db_metadata"] += 1
+            continue
+
+        df = pd.DataFrame(results)
+        df["author_id"] = author_id
+        df["label"] = df["test"].map(test_label_map).fillna(False).astype(bool)
+
+        df.to_csv(output_file, mode="a", header=not header_written, index=False)
         header_written = True
         total_rows += len(df)
+        written_authors += 1
 
-    print(f"\n[SUCCESS] Combined table exported with {total_rows} total rows.")
+        if idx % 100 == 0 or idx == len(all_train_authors):
+            print(f"[INFO] Progress: {idx}/{len(all_train_authors)} checked | {written_authors} written...")
+
+    print(f"\n[SUCCESS] Exported {total_rows} rows across {written_authors} authors.")
+    print(f"[DIAGNOSTICS] Skipped authors breakdown: {skip_reasons}")
     print(f"[FILE] Saved to: {os.path.abspath(output_file)}\n")
     return output_file
-
 
 if __name__ == "__main__":
     compute_sim(
