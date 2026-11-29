@@ -410,11 +410,11 @@ def run_evaluation(
             results.to_csv(output_file, index=False)
 
 if __name__ == "__main__":
-    # compute_sim(
-    #     output_dir="../test",
-    #     train_csv_path="../data/historical_and_test/historical_set.csv",
-    #     test_csv_path="../data/historical_and_test/test_set.csv",
-    #     database_path="../test/sample.db",
-    #     output_filename="similarity_scores.csv",
-    # )
+    compute_sim(
+        output_dir="../test",
+        train_csv_path="../data/historical_and_test/historical_set.csv",
+        test_csv_path="../data/historical_and_test/test_set.csv",
+        database_path="../test/sample.db",
+        output_filename="similarity_scores.csv",
+    )
     run_evaluation()
