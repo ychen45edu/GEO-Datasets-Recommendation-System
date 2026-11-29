@@ -21,9 +21,9 @@ METRIC_COLORS <- c(
 )
 
 METRIC_LABELS <- c(
-  "F1_Score"  = expression(bolditalic("F") * bold("1")),
-  "Recall"    = expression(bold("Recall")),
-  "Precision" = expression(bold("Precision"))
+  "F1_Score"  = expression(italic("F") * ("1")),
+  "Recall"    = expression("Recall"),
+  "Precision" = expression("Precision")
 )
 
 ## Funciton of Lightweight Text Grob Helper (Uniform 13pt typography) ----
