@@ -10,8 +10,8 @@ analysis_result_dir_5f <- "../test/evaluation/5features/"
 analysis_result_dir_3f <- "../test/evaluation/3features/" 
 
 # Output Dir
-final_vector_pdf_path_5f <- "../test/evaluation/5features/5f_performance_vectorVersion.pdf"
-final_vector_pdf_path_3f <- "../test/evaluation/3features/3f_performance_vectorVersion.pdf"
+final_vector_pdf_path_5f <- "../test/evaluation/5f_performance_vectorVersion.pdf"
+final_vector_pdf_path_3f <- "../test/evaluation/3f_performance_vectorVersion.pdf"
 
 # Define Colors & Legend Order
 METRIC_COLORS <- c(
