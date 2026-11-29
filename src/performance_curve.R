@@ -21,7 +21,7 @@ METRIC_COLORS <- c(
 )
 
 METRIC_LABELS <- c(
-  "F1_Score"  = expression(italic("F") * ("1")),
+  "F1_Score"  = expression(italic("F") * "1"),
   "Recall"    = expression("Recall"),
   "Precision" = expression("Precision")
 )
