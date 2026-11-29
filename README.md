@@ -62,17 +62,17 @@ Run `import_table.py` to import the corresponding table CSV files from `../data/
 python import_table.py
 ```
 
-### Step 3: Compute Dataset Feature Similarities
+### Step 3: Compute GEO Dataset Similarity Scores
 
-Run `compute_similarity.py` to retrieve series metadata from `../test/sample.db` alongside the pre-defined author-level dataset splits in `../data/train_test/`, where `historical_set.csv` specifies the fixed historical dataset IDs and `test_set.csv` specifies the fixed candidate test set for evaluation. For each author, the script calculates pairwise field-level and aggregated (5-feature and 3-feature min, max, and average) similarity scores between every candidate test dataset and historical dataset, exporting per-author score tables (`{author_id}.csv`) to `../test/`:
-
+Run `compute_similarity.py` to retrieve GEO series metadata from `../test/sample.db` and the and the historical and testing data from `../data/train_test/`. For each author, the similarity scores between each test GEO dataset and every historical GEO dataset, using the minimum, maximum, or average aggregation functions:
+ 
 ```
 python compute_similarity.py
 ```
 
-### Step 4: Evaluate Results & Produce Performance Figures
+### Step 4: Produce Performance Diagrams
 
-Run `performance_curve.R` to aggregate the per-author similarity tables in `../test/`, evaluate Precision, Recall, and F1​ scores across similarity thresholds (`0.00` to `1.00` in steps of `0.05`), export metric tables and 3x3 performance curve PDFs (`5f_performance_vectorVersion.pdf` and `3f_performance_vectorVersion.pdf`) to `../test/evaluation/5features` and `../test/evaluation/3features` :
+Run `performance_curve.R` to evaluate Precision, Recall, and F1​ scores across similarity thresholds (`0.00` to `1.00` in steps of `0.05`) and generate the performance diagrams (`5f_performance_vectorVersion.pdf` and `3f_performance_vectorVersion.pdf`) in `../test/evaluation/`:
 
 ```
 Rscript performance_curve.R
