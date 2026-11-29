@@ -167,7 +167,7 @@ METRIC_LABELS <- c(
 )
 
 ## Funciton of Lightweight Text Grob Helper (Uniform 13pt typography) ----
-make_label_grob <- function(label, rot = 0, fontsize = 16, fontface = "bold") {
+make_label_grob <- function(label, rot = 0, fontsize = 16, fontface = "plain") {
   wrap_elements(
     full = textGrob(
       label = label,
@@ -224,7 +224,7 @@ create_performance_plot <- function(file_path, plot_index, col_title = NULL, sub
     theme_minimal(base_size = 13) +
     theme(
       plot.title = if (!is.null(col_title)) {
-        element_text(hjust = 0.5, size = 16, face = "bold", margin = margin(b = 4))
+        element_text(hjust = 0.5, size = 16, face = "plain", margin = margin(b = 4))
       } else {
         element_blank()
       },
@@ -295,7 +295,7 @@ generate_performance_plot_grid <- function(folder_path, subplot_labels = NULL) {
       legend.key.width = unit(24, "pt"),
       legend.text = element_text(
         size = 16,
-        face = "bold",
+        face = "plain",
         margin = margin(l = 5, r = 18)
       )
     )
@@ -307,10 +307,10 @@ generate_performance_plot_grid <- function(folder_path, subplot_labels = NULL) {
   common_legend <- wrap_elements(full = valid_guide)
   
   # Create unified 13pt labels
-  global_left_label <- make_label_grob("Aggregation Function on Dataset Similarities", rot = 90, fontsize = 20, fontface = "bold")
-  row_labels        <- map(headers, ~ make_label_grob(.x, rot = 90, fontsize = 16, fontface = "bold"))
-  right_score_label <- make_label_grob("Similarity Score", rot = -90, fontsize = 20, fontface = "bold")
-  global_x_label    <- make_label_grob("Similarity Threshold", rot = 0, fontsize = 20, fontface = "bold")
+  global_left_label <- make_label_grob("Aggregation Function on Dataset Similarities", rot = 90, fontsize = 20, fontface = "plain")
+  row_labels        <- map(headers, ~ make_label_grob(.x, rot = 90, fontsize = 16, fontface = "plain"))
+  right_score_label <- make_label_grob("Similarity Score", rot = -90, fontsize = 20, fontface = "plain")
+  global_x_label    <- make_label_grob("Similarity Threshold", rot = 0, fontsize = 20, fontface = "plain")
   
   # Assemble 3 rows
   rows <- map(1:3, function(r) {
@@ -332,7 +332,7 @@ generate_performance_plot_grid <- function(folder_path, subplot_labels = NULL) {
     plot_annotation(
       title = "Aggregation Function on Data Field Similarities",
       theme = theme(
-        plot.title = element_text(size = 20, face = "bold", hjust = 0.5, margin = margin(b = 10))
+        plot.title = element_text(size = 20, face = "plain", hjust = 0.5, margin = margin(b = 10))
       )
     )
   

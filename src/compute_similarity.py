@@ -218,26 +218,54 @@ def get_unique_authors(train_csv_path="train.csv"):
         .tolist()
     )
 
-def compute_sim(output_dir,train_csv_path,test_csv_path,database_path):
-    # Batch-process every unique author found in train.csv
+def compute_sim(output_dir,train_csv_path,test_csv_path,database_path,output_filename="all_authors_recommendations.csv"):
     author_ids = get_unique_authors(train_csv_path)
-    if author_ids:
-        print(f"[INFO] Found {len(author_ids)} unique authors. Starting batch generation...")
-        for idx, author_id in enumerate(author_ids, start=1):
-            print(f"[INFO] Processing author {idx}/{len(author_ids)}: {author_id}")
-            generate_recommendation_csv(
-                author_id,
-                output_dir,
-                database_path,
-                train_csv_path=train_csv_path,
-                test_csv_path=test_csv_path,
-            )
-    else:
+    if not author_ids:
         print("[ERROR] No valid author_ids found in train.csv.")
+        return None
+
+    os.makedirs(output_dir, exist_ok=True)
+    output_file = os.path.join(output_dir, output_filename)
+
+    # Remove an existing file so reruns don't append duplicate rows
+    if os.path.exists(output_file):
+        os.remove(output_file)
+
+    total_rows = 0
+    header_written = False
+
+    print(f"[INFO] Found {len(author_ids)} unique authors. Starting batch generation...")
+    for idx, author_id in enumerate(author_ids, start=1):
+        print(f"[INFO] Processing author {idx}/{len(author_ids)}: {author_id}")
+        df = compute_all_pairs_df(
+            author_id,
+            database_path=database_path,
+            train_csv_path=train_csv_path,
+            test_csv_path=test_csv_path,
+        )
+
+        if df.empty:
+            continue
+
+        df.to_csv(
+            output_file,
+            mode="a",
+            header=not header_written,
+            index=False,
+        )
+        header_written = True
+        total_rows += len(df)
+
+    print(f"\n[SUCCESS] Combined table exported with {total_rows} total rows.")
+    print(f"[FILE] Saved to: {os.path.abspath(output_file)}\n")
+    return output_file
 
 
 if __name__ == "__main__":
-    compute_sim(output_dir = "../test",
-                   train_csv_path = "../data/train_test/historical_set.csv",
-                   test_csv_path = "../data/train_test/test_set.csv",
-                   database_path="../test/sample.db")
+    compute_sim(
+        output_dir="../test",
+        train_csv_path="../data/historical_and_test/historical_set.csv",
+        test_csv_path="../data/historical_and_test/test_set.csv",
+        database_path="../test/sample.db",
+        output_filename="similarity_scores.csv",
+    )
