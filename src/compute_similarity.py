@@ -2,7 +2,7 @@ import os
 import sqlite3
 import pandas as pd
 import item_item_matrix as iim_5f
-
+import numpy as np
 
 class LargeScale5Features:
     """
@@ -299,11 +299,127 @@ def compute_sim(
     print(f"[FILE] Saved to: {os.path.abspath(output_file)}\n")
     return output_file
 
-if __name__ == "__main__":
-    compute_sim(
-        output_dir="../test",
-        train_csv_path="../data/historical_and_test/historical_set.csv",
-        test_csv_path="../data/historical_and_test/test_set.csv",
-        database_path="../test/sample.db",
-        output_filename="similarity_scores.csv",
+
+
+def preaggregate_all(
+    csv_path: Path, feature_cols: list[str], agg_fns: tuple[str, ...]
+) -> pd.DataFrame:
+    """Read similarity CSV once and compute all aggregations per (author_id, test) in a single pass."""
+    if not csv_path.exists():
+        raise FileNotFoundError(f"Input file not found: {csv_path}")
+
+    needed_cols = {"author_id", "test", "label", *feature_cols}
+    df = pd.read_csv(
+        csv_path,
+        usecols=lambda c: c in needed_cols,
+        dtype={"author_id": str, "test": str, "label": bool},
     )
+
+    present_cols = [col for col in feature_cols if col in df.columns]
+    if not present_cols:
+        raise ValueError(f"None of the requested feature columns found in {csv_path}")
+
+    agg_spec = {("label", "first"): ("label", "first")}
+    for agg_fn in agg_fns:
+        for col in present_cols:
+            agg_spec[(agg_fn, col)] = (col, agg_fn)
+
+    grouped = df.groupby(["author_id", "test"], sort=False).agg(**agg_spec)
+    grouped.columns = pd.MultiIndex.from_tuples(grouped.columns)
+    return grouped
+
+
+def evaluate_thresholds(
+    scores: np.ndarray, is_pos: np.ndarray, feature_col: str, agg_label: str, thresholds: np.ndarray
+) -> pd.DataFrame:
+    """Compute confusion matrix and precision/recall/F1 across thresholds via binary search."""
+    valid = ~np.isnan(scores)
+    scores = scores[valid]
+    is_pos = is_pos[valid]
+
+    n_samples = len(scores)
+    order = np.argsort(scores)
+    scores_sorted = scores[order]
+    pos_sorted = is_pos[order]
+
+    total_pos = int(pos_sorted.sum())
+    total_neg = n_samples - total_pos
+
+    # Suffix sum: pos_after[i] = count of positives in scores_sorted[i:]
+    pos_after = np.zeros(n_samples + 1, dtype=np.int64)
+    if n_samples > 0:
+        pos_after[:-1] = np.cumsum(pos_sorted[::-1])[::-1]
+
+    cutoffs = np.searchsorted(scores_sorted, thresholds - 1e-12, side="left")
+    tp = pos_after[cutoffs]
+    fp = (n_samples - cutoffs) - tp
+    fn = total_pos - tp
+    tn = total_neg - fp
+
+    precision = np.where((tp + fp) > 0, tp / np.maximum(tp + fp, 1), 1.0)
+    recall = np.where((tp + fn) > 0, tp / np.maximum(tp + fn, 1), 0.0)
+    f1_score = np.where(
+        (precision + recall) > 0,
+        2.0 * precision * recall / np.maximum(precision + recall, 1e-12),
+        0.0,
+    )
+
+    return pd.DataFrame(
+        {
+            "feature_col": feature_col,
+            "agg_fn": agg_label,
+            "threshold": thresholds,
+            "TP": tp,
+            "FP": fp,
+            "FN": fn,
+            "TN": tn,
+            "Recall": recall,
+            "Precision": precision,
+            "F1_Score": f1_score,
+        }
+    )
+
+
+def run_evaluation(
+    input_csv: Path = Path("../test/similarity_scores.csv"),
+    out_path: Path = Path("../test/evaluation"),
+) -> None:
+    """Pre-aggregate combined similarity CSV and export threshold evaluation metrics."""
+    feature_groups = {
+        "5features": ["5f_min_scores", "5f_max_scores", "5f_avg_scores"],
+        "3features": ["3f_min_scores", "3f_max_scores", "3f_avg_scores"],
+    }
+    all_features = [col for cols in feature_groups.values() for col in cols]
+    agg_functions = ("min", "max", "mean")
+    thresholds = np.round(np.arange(0.0, 1.05, 0.05), 2)
+
+    agg_df = preaggregate_all(input_csv, all_features, agg_functions)
+    is_pos = agg_df[("label", "first")].to_numpy(dtype=bool)
+
+    for folder_name, group_cols in feature_groups.items():
+        target_dir = out_path / folder_name
+        target_dir.mkdir(parents=True, exist_ok=True)
+
+        combinations = (
+            (agg_fn, feature_col)
+            for agg_fn in agg_functions
+            for feature_col in group_cols
+        )
+        for idx, (agg_fn, feature_col) in enumerate(combinations, start=1):
+            scores = (
+                agg_df[(agg_fn, feature_col)].to_numpy(dtype=float)
+                if (agg_fn, feature_col) in agg_df.columns
+                else np.array([], dtype=float)
+            )
+            results = evaluate_thresholds(scores, is_pos, feature_col, agg_fn, thresholds)
+            results.to_csv(target_dir / f"{idx}_{feature_col}_{agg_fn}.csv", index=False)
+
+if __name__ == "__main__":
+    # compute_sim(
+    #     output_dir="../test",
+    #     train_csv_path="../data/historical_and_test/historical_set.csv",
+    #     test_csv_path="../data/historical_and_test/test_set.csv",
+    #     database_path="../test/sample.db",
+    #     output_filename="similarity_scores.csv",
+    # )
+    run_evaluation()
