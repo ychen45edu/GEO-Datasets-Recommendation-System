@@ -319,14 +319,8 @@ def preaggregate_all(
     if not present_cols:
         raise ValueError(f"None of the requested feature columns found in {csv_path}")
 
-    agg_spec = {("label", "first"): ("label", "first")}
-    for agg_fn in agg_fns:
-        for col in present_cols:
-            agg_spec[(agg_fn, col)] = (col, agg_fn)
-
-    grouped = df.groupby(["author_id", "test"], sort=False).agg(**agg_spec)
-    grouped.columns = pd.MultiIndex.from_tuples(grouped.columns)
-    return grouped
+    agg_dict = {"label": ["first"], **{col: list(agg_fns) for col in present_cols}}
+    return df.groupby(["author_id", "test"], sort=False).agg(agg_dict)
 
 
 def evaluate_thresholds(
@@ -407,8 +401,8 @@ def run_evaluation(
         )
         for idx, (agg_fn, feature_col) in enumerate(combinations, start=1):
             scores = (
-                agg_df[(agg_fn, feature_col)].to_numpy(dtype=float)
-                if (agg_fn, feature_col) in agg_df.columns
+                agg_df[(feature_col, agg_fn)].to_numpy(dtype=float)
+                if (feature_col, agg_fn) in agg_df.columns
                 else np.array([], dtype=float)
             )
             results = evaluate_thresholds(scores, is_pos, feature_col, agg_fn, thresholds)
