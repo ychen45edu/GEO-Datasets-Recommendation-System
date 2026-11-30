@@ -26,7 +26,7 @@ class LargeScale5Features:
         Loads a split CSV, filters for `self.id`, and deduplicates `gse_id` rows.
 
         Args:
-            csv_path (str): Path to `train.csv` or `test.csv`.
+            csv_path (str): Path to `historical_set.csv` or `test.csv`.
             only_true_labels (bool): If True and a `label` column exists, retains
                 only rows where `label` equals 'TRUE' (case-insensitive).
 
@@ -37,14 +37,14 @@ class LargeScale5Features:
         df["author_id"] = df["author_id"].astype(str).str.strip()
         sub = df[df["author_id"] == self.id].copy()
 
-        # Keep only verified positive examples when loading training data
+        # Keep only verified positive examples when loading testing data
         if only_true_labels and "label" in sub.columns:
             sub = sub[sub["label"].astype(str).str.strip().str.upper() == "TRUE"]
 
         sub["gse_id"] = sub["gse_id"].astype(str).str.strip()
         return sub.drop_duplicates(subset=["gse_id"])
 
-    def load_train_test_from_csv(self, train_csv_path="train.csv", test_csv_path="test.csv"):
+    def load_train_test_from_csv(self, train_csv_path="historical_set.csv", test_csv_path="test.csv"):
         """
         Extracts deduplicated train/test series lists and ground-truth test labels.
 
@@ -131,14 +131,14 @@ class LargeScale5Features:
         }
 
 
-def compute_all_pairs_df(author_id, database_path="sample.db",train_csv_path="train.csv", test_csv_path="test.csv"):
+def compute_all_pairs_df(author_id, database_path="sample.db",train_csv_path="historical_set.csv", test_csv_path="test.csv"):
     """
     Evaluates all (test_id, train_id) pairs for a single author and compiles
     similarity scores and labels into a DataFrame.
 
     Args:
         author_id (str | int): Target author identifier.
-        train_csv_path (str): Path to `train.csv`.
+        train_csv_path (str): Path to `historical_set.csv`.
         test_csv_path (str): Path to `test.csv`.
 
     Returns:
@@ -170,14 +170,14 @@ def compute_all_pairs_df(author_id, database_path="sample.db",train_csv_path="tr
     return df
 
 
-def generate_recommendation_csv(author_id, output_dir, database_path="sample.db",train_csv_path="train.csv", test_csv_path="test.csv"):
+def generate_recommendation_csv(author_id, output_dir, database_path="sample.db",train_csv_path="historical_set.csv", test_csv_path="test.csv"):
     """
     Generates and exports `{output_dir}/{author_id}.csv` for a single author.
 
     Args:
         author_id (str | int): Target author identifier.
         output_dir (str): Destination directory for output CSV files.
-        train_csv_path (str): Path to `train.csv`.
+        train_csv_path (str): Path to `historical_set.csv`.
         test_csv_path (str): Path to `test.csv`.
 
     Returns:
@@ -197,13 +197,13 @@ def generate_recommendation_csv(author_id, output_dir, database_path="sample.db"
     return output_file
 
 
-def get_unique_authors(train_csv_path="train.csv"):
+def get_unique_authors(train_csv_path="historical_set.csv"):
     """
-    Extracts a clean, deduplicated list of all `author_id` values from `train.csv`.
+    Extracts a clean, deduplicated list of all `author_id` values from `historical_set.csv`.
     Reads only the `author_id` column to minimize memory usage.
 
     Args:
-        train_csv_path (str): Path to `train.csv`.
+        train_csv_path (str): Path to `historical_set.csv`.
 
     Returns:
         list[str]: Unique author ID strings in order of appearance.
@@ -234,7 +234,7 @@ def compute_sim(
     train_df = load_split(train_csv_path)
     test_df = load_split(test_csv_path)
     if train_df.empty:
-        print("[ERROR] No valid author_ids found in train.csv.")
+        print("[ERROR] No valid author_ids found in historical_set.csv.")
         return None
 
     labels = test_df.get("label", pd.Series("", index=test_df.index))
