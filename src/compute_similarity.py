@@ -4,9 +4,10 @@ import pandas as pd
 import item_item_matrix as iim_5f
 import numpy as np
 
+
 class LargeScale5Features:
     """
-    Manages author dataset loading from pre-split CSVs, SQLite metadata retrieval,
+    Manages author dataset loading from historical and test sets CSVs, SQLite metadata retrieval,
     and pairwise similarity scoring for a single author.
     """
 
@@ -16,14 +17,14 @@ class LargeScale5Features:
 
         Args:
             author_id (str | int): Target author identifier.
-            db_path (str): Path to the SQLite database containing the `series` table.
+            db_path (str): Path to the SQLite database.
         """
         self.id = str(author_id).strip()
         self.db_path = db_path
 
     def _read_and_filter_csv(self, csv_path, only_true_labels=False):
         """
-        Loads a split CSV, filters for `self.id`, and deduplicates `gse_id` rows.
+        Loads a CSV, filters for current author.
 
         Args:
             csv_path (str): Path to `historical_set.csv` or `test.csv`.
@@ -44,38 +45,47 @@ class LargeScale5Features:
         sub["gse_id"] = sub["gse_id"].astype(str).str.strip()
         return sub.drop_duplicates(subset=["gse_id"])
 
-    def load_train_test_from_csv(self, train_csv_path="historical_set.csv", test_csv_path="test.csv"):
+    def load_historical_test_from_csv(
+        self, historical_csv_path="historical_set.csv", test_csv_path="test.csv"
+    ):
         """
-        Extracts deduplicated train/test series lists and ground-truth test labels.
+        Extracts deduplicated historical/test series lists and ground-truth test labels.
 
         Args:
-            train_csv_path (str): Path to the training split CSV.
+            historical_csv_path (str): Path to the historical split CSV.
             test_csv_path (str): Path to the testing split CSV.
 
         Returns:
             tuple[list[str], list[str], dict[str, bool]]:
-                - `train_ls`: Positive training `gse_id` list.
+                - `historical_ls`: Positive historical `gse_id` list.
                 - `test_ls`: Candidate testing `gse_id` list.
                 - `test_label_map`: Mapping of test `gse_id` -> boolean ground truth.
         """
-        train_sub = self._read_and_filter_csv(train_csv_path, only_true_labels=True)
+        historical_sub = self._read_and_filter_csv(
+            historical_csv_path, only_true_labels=True
+        )
         test_sub = self._read_and_filter_csv(test_csv_path, only_true_labels=False)
 
         # Build lookup dictionary for ground-truth test labels if available
         test_label_map = {}
         if "label" in test_sub.columns:
-            bool_labels = test_sub["label"].astype(str).str.strip().str.upper() == "TRUE"
+            bool_labels = (
+                test_sub["label"].astype(str).str.strip().str.upper() == "TRUE"
+            )
             test_label_map = dict(zip(test_sub["gse_id"], bool_labels))
 
-        return train_sub["gse_id"].tolist(), test_sub["gse_id"].tolist(), test_label_map
+        return (
+            historical_sub["gse_id"].tolist(),
+            test_sub["gse_id"].tolist(),
+            test_label_map,
+        )
 
     def fetch_series_metadata(self, gse_ids):
         """
         Fetches metadata for all required series IDs in a single SQL query
-        to avoid repeated database round-trips inside nested pair loops.
 
         Args:
-            gse_ids (list[str]): Combined list of train and test GEO Series IDs.
+            gse_ids (list[str]): Combined list of historical and test GEO Series IDs.
 
         Returns:
             dict[str, dict]: Mapping of `series_id` -> metadata dict with keys
@@ -98,12 +108,12 @@ class LargeScale5Features:
         return {row["series_id"]: dict(row) for row in rows}
 
     @staticmethod
-    def calculate_pair_scores(train_meta, test_meta):
+    def calculate_pair_scores(historical_meta, test_meta):
         """
         Computes 5-feature and 3-feature similarity aggregations on scalar values.
 
         Args:
-            train_meta (dict): Metadata dictionary for the training series.
+            historical_meta (dict): Metadata dictionary for the historical series.
             test_meta (dict): Metadata dictionary for the testing series.
 
         Returns:
@@ -111,11 +121,15 @@ class LargeScale5Features:
                 `5f_avg_scores`, `3f_avg_scores`, `3f_min_scores`, and `3f_max_scores`.
         """
         # Individual field-level text similarities
-        exp_score = iim_5f.similarity_exp(train_meta["experiment"], test_meta["experiment"])
-        org_score = iim_5f.similarity_organism(train_meta["organism"], test_meta["organism"])
-        sum_score = iim_5f.similarity(train_meta["summary"], test_meta["summary"])
-        des_score = iim_5f.similarity(train_meta["design"], test_meta["design"])
-        tit_score = iim_5f.similarity(train_meta["title"], test_meta["title"])
+        exp_score = iim_5f.similarity_exp(
+            historical_meta["experiment"], test_meta["experiment"]
+        )
+        org_score = iim_5f.similarity_organism(
+            historical_meta["organism"], test_meta["organism"]
+        )
+        sum_score = iim_5f.similarity(historical_meta["summary"], test_meta["summary"])
+        des_score = iim_5f.similarity(historical_meta["design"], test_meta["design"])
+        tit_score = iim_5f.similarity(historical_meta["title"], test_meta["title"])
 
         # 3-feature core subset vs. full 5-feature set
         scores_3f = (exp_score, org_score, sum_score)
@@ -131,84 +145,73 @@ class LargeScale5Features:
         }
 
 
-def compute_all_pairs_df(author_id, database_path="sample.db",train_csv_path="historical_set.csv", test_csv_path="test.csv"):
+def compute_all_pairs_df(
+    author_id,
+    database_path="sample.db",
+    historical_csv_path="historical_set.csv",
+    test_csv_path="test.csv",
+):
     """
-    Evaluates all (test_id, train_id) pairs for a single author and compiles
+    Evaluates all (test_id, historical_id) pairs for a single author and compiles
     similarity scores and labels into a DataFrame.
 
     Args:
         author_id (str | int): Target author identifier.
-        train_csv_path (str): Path to `historical_set.csv`.
+        database_path (str): Path to the SQLite database.
+        historical_csv_path (str): Path to `historical_set.csv`.
         test_csv_path (str): Path to `test.csv`.
 
     Returns:
         pd.DataFrame: Pairwise similarity table with `author_id` and boolean `label`.
     """
-    pipeline = LargeScale5Features(author_id,database_path)
-    train_ls, test_ls, test_label_map = pipeline.load_train_test_from_csv(train_csv_path, test_csv_path)
-    metadata_map = pipeline.fetch_series_metadata(train_ls + test_ls)
+    pipeline = LargeScale5Features(author_id, database_path)
+    historical_ls, test_ls, test_label_map = pipeline.load_historical_test_from_csv(
+        historical_csv_path, test_csv_path
+    )
+    metadata_map = pipeline.fetch_series_metadata(historical_ls + test_ls)
 
-    print(f"Calculating similarities for {len(train_ls)} train series against {len(test_ls)} test series...")
+    print(
+        f"Calculating similarities for {len(historical_ls)} historical series against {len(test_ls)} test series..."
+    )
     results = []
 
-    # Compute Cartesian product of test candidates against known positive train series
+    # Compute Cartesian product of test candidates against known positive historical series
     for gseid_test in test_ls:
         test_meta = metadata_map.get(gseid_test)
-        for gseid_train in train_ls:
-            train_meta = metadata_map.get(gseid_train)
-            if not train_meta or not test_meta:
-                print(f"[WARN] Missing series metadata in sample.db for pair ({gseid_train}, {gseid_test}); skipping.")
+        for gseid_historical in historical_ls:
+            historical_meta = metadata_map.get(gseid_historical)
+            if not historical_meta or not test_meta:
+                print(
+                    f"[WARN] Missing series metadata in sample.db for pair ({gseid_historical}, {gseid_test}); skipping."
+                )
                 continue
 
-            row = {"train": gseid_train, "test": gseid_test}
-            row.update(pipeline.calculate_pair_scores(train_meta, test_meta))
+            row = {"historical": gseid_historical, "test": gseid_test}
+            row.update(pipeline.calculate_pair_scores(historical_meta, test_meta))
             results.append(row)
 
     df = pd.DataFrame(results)
     df["author_id"] = pipeline.id
-    df["label"] = df["test"].map(test_label_map).fillna(False).astype(bool) if not df.empty else pd.Series(dtype=bool)
+    df["label"] = (
+        df["test"].map(test_label_map).fillna(False).astype(bool)
+        if not df.empty
+        else pd.Series(dtype=bool)
+    )
     return df
 
 
-def generate_recommendation_csv(author_id, output_dir, database_path="sample.db",train_csv_path="historical_set.csv", test_csv_path="test.csv"):
-    """
-    Generates and exports `{output_dir}/{author_id}.csv` for a single author.
-
-    Args:
-        author_id (str | int): Target author identifier.
-        output_dir (str): Destination directory for output CSV files.
-        train_csv_path (str): Path to `historical_set.csv`.
-        test_csv_path (str): Path to `test.csv`.
-
-    Returns:
-        str: Path to the exported CSV file.
-    """
-    author_id_str = str(author_id).strip()
-    print(f"\n[INFO] Starting recommendation workflow for Author ID: {author_id_str}")
-
-    os.makedirs(output_dir, exist_ok=True)
-    df = compute_all_pairs_df(author_id_str, database_path,train_csv_path, test_csv_path)
-
-    output_file = os.path.join(output_dir, f"{author_id_str}.csv")
-    df.to_csv(output_file, index=False)
-
-    print(f"[SUCCESS] Recommendation table exported with {len(df)} rows.")
-    print(f"[FILE] Saved to: {os.path.abspath(output_file)}\n")
-    return output_file
-
-
-def get_unique_authors(train_csv_path="historical_set.csv"):
+def get_unique_authors(historical_csv_path="historical_set.csv"):
     """
     Extracts a clean, deduplicated list of all `author_id` values from `historical_set.csv`.
     Reads only the `author_id` column to minimize memory usage.
 
     Args:
-        train_csv_path (str): Path to `historical_set.csv`.
+        historical_csv_path (str): Path to `historical_set.csv`.
 
     Returns:
         list[str]: Unique author ID strings in order of appearance.
     """
-    df = pd.read_csv(train_csv_path, usecols=["author_id"])
+    df = pd.read_csv(historical_csv_path, usecols=["author_id"])
     return (
         df["author_id"]
         .dropna()
@@ -218,36 +221,66 @@ def get_unique_authors(train_csv_path="historical_set.csv"):
         .tolist()
     )
 
+
 def compute_sim(
     output_dir,
-    train_csv_path,
+    historical_csv_path,
     test_csv_path,
     database_path,
     output_filename="all_authors_recommendations.csv",
 ):
+    """
+    Computes pairwise similarity scores across all authors,
+    streaming results to a single combined CSV.
+
+    Args:
+        output_dir (str): Directory where the output CSV will be saved.
+        historical_csv_path (str): Path to the historical split CSV .
+        test_csv_path (str): Path to the test split CSV.
+        database_path (str): Path to the SQLite database.
+        output_filename (str): Name of the exported CSV file. Defaults to
+            `"all_authors_recommendations.csv"`.
+
+    Returns:
+        str | None: Absolute/relative path to the written CSV file, or `None` if
+            `historical_csv_path` contains no valid `(author_id, gse_id)` rows.
+        """
     def load_split(path):
-        df = pd.read_csv(path, dtype={"author_id": str, "gse_id": str}).dropna(subset=["author_id", "gse_id"])
+        df = pd.read_csv(path, dtype={"author_id": str, "gse_id": str}).dropna(
+            subset=["author_id", "gse_id"]
+        )
         df["author_id"] = df["author_id"].str.strip()
         df["gse_id"] = df["gse_id"].str.strip()
         return df.drop_duplicates(subset=["author_id", "gse_id"])
 
-    train_df = load_split(train_csv_path)
+    historical_df = load_split(historical_csv_path)
     test_df = load_split(test_csv_path)
-    if train_df.empty:
+    if historical_df.empty:
         print("[ERROR] No valid author_ids found in historical_set.csv.")
         return None
 
     labels = test_df.get("label", pd.Series("", index=test_df.index))
-    test_df["label_bool"] = labels.fillna("").astype(str).str.strip().str.upper().isin({"TRUE", "1", "1.0"})
+    test_df["label_bool"] = (
+        labels.fillna("")
+        .astype(str)
+        .str.strip()
+        .str.upper()
+        .isin({"TRUE", "1", "1.0"})
+    )
 
-    train_by_author = train_df.groupby("author_id")["gse_id"].apply(list).to_dict()
+    historical_by_author = (
+        historical_df.groupby("author_id")["gse_id"].apply(list).to_dict()
+    )
+
     test_by_author = {
         aid: (grp["gse_id"].tolist(), dict(zip(grp["gse_id"], grp["label_bool"])))
         for aid, grp in test_df.groupby("author_id")
     }
 
     helper = LargeScale5Features(author_id="", db_path=database_path)
-    all_gse_ids = pd.concat([train_df["gse_id"], test_df["gse_id"]]).unique().tolist()
+    all_gse_ids = (
+        pd.concat([historical_df["gse_id"], test_df["gse_id"]]).unique().tolist()
+    )
     metadata_map = {
         k: v
         for i in range(0, len(all_gse_ids), 900)
@@ -257,9 +290,11 @@ def compute_sim(
     os.makedirs(output_dir, exist_ok=True)
     output_file = os.path.join(output_dir, output_filename)
     total_rows = written_authors = skipped_no_test = skipped_no_meta = 0
-    author_ids = list(train_by_author)
+    author_ids = list(historical_by_author)
 
-    print(f"[INFO] Processing {len(author_ids)} train authors ({len(test_by_author)} in test_set)...")
+    print(
+        f"[INFO] Processing {len(author_ids)} historical authors ({len(test_by_author)} in test_set)..."
+    )
     for idx, author_id in enumerate(author_ids, start=1):
         if author_id not in test_by_author:
             skipped_no_test += 1
@@ -268,14 +303,16 @@ def compute_sim(
         test_ls, test_label_map = test_by_author[author_id]
         results = [
             {
-                "train": g_train,
+                "historical": g_hist,
                 "test": g_test,
-                **LargeScale5Features.calculate_pair_scores(metadata_map[g_train], metadata_map[g_test]),
+                **LargeScale5Features.calculate_pair_scores(
+                    metadata_map[g_hist], metadata_map[g_test]
+                ),
             }
             for g_test in test_ls
             if g_test in metadata_map
-            for g_train in train_by_author[author_id]
-            if g_train in metadata_map
+            for g_hist in historical_by_author[author_id]
+            if g_hist in metadata_map
         ]
 
         if not results:
@@ -287,24 +324,43 @@ def compute_sim(
         df["label"] = df["test"].map(test_label_map).fillna(False).astype(bool)
 
         is_first = written_authors == 0
-        df.to_csv(output_file, mode="w" if is_first else "a", header=is_first, index=False)
+        df.to_csv(
+            output_file, mode="w" if is_first else "a", header=is_first, index=False
+        )
         total_rows += len(df)
         written_authors += 1
 
         if idx % 100 == 0 or idx == len(author_ids):
-            print(f"[INFO] Processed {idx}/{len(author_ids)} authors ({written_authors} written)...")
+            print(
+                f"[INFO] Processed {idx}/{len(author_ids)} authors ({written_authors} written)..."
+            )
 
     print(f"\n[SUCCESS] Exported {total_rows} rows across {written_authors} authors.")
-    print(f"[INFO] Skipped — not in test_set: {skipped_no_test} | missing DB metadata: {skipped_no_meta}")
+    print(
+        f"[INFO] Skipped — not in test_set: {skipped_no_test} | missing DB metadata: {skipped_no_meta}"
+    )
     print(f"[FILE] Saved to: {os.path.abspath(output_file)}\n")
     return output_file
-
 
 
 def preaggregate_all(
     csv_path: str, feature_cols: list[str], agg_fns: tuple[str, ...]
 ) -> pd.DataFrame:
-    """Read similarity CSV once and compute all aggregations per (author_id, test) in a single pass."""
+    """
+    Read similarity CSV once and compute all aggregations per (author_id, test) in a single pass.
+
+    Args:
+        csv_path (str): Path to the combined pairwise similarity CSV file.
+        feature_cols (list[str]): Similarity score columns to aggregate
+            (e.g., `["5f_min_scores", "5f_max_scores", "5f_avg_scores"]`).
+        agg_fns (tuple[str, ...]): Aggregation function names to apply to each
+            feature column (e.g., `("min", "max", "mean")`) in dataset level.
+
+    Returns:
+        pd.DataFrame: MultiIndex DataFrame indexed by `(author_id, test)` with
+            column MultiIndex `("label", "first")` and `(feature_col, agg_fn)`.
+
+    """
     if not os.path.exists(csv_path):
         raise FileNotFoundError(f"Input file not found: {csv_path}")
 
@@ -324,7 +380,11 @@ def preaggregate_all(
 
 
 def evaluate_thresholds(
-    scores: np.ndarray, is_pos: np.ndarray, feature_col: str, agg_label: str, thresholds: np.ndarray
+    scores: np.ndarray,
+    is_pos: np.ndarray,
+    feature_col: str,
+    agg_label: str,
+    thresholds: np.ndarray,
 ) -> pd.DataFrame:
     """Compute confusion matrix and precision/recall/F1 across thresholds via binary search."""
     valid = ~np.isnan(scores)
@@ -378,7 +438,21 @@ def run_evaluation(
     input_csv: str = "../test/similarity_scores.csv",
     out_path: str = "../test/evaluation",
 ) -> None:
-    """Pre-aggregate combined similarity CSV and export threshold evaluation metrics."""
+    """
+        Exports threshold-based evaluation metrics (TP, FP, FN, TN, Recall, Precision,
+        F1_Score) into separate CSV files for 5-feature and 3-feature score groups.
+
+        Args:
+            input_csv (str): Path to the combined pairwise similarity CSV file.
+                Defaults to `"../test/similarity_scores.csv"`.
+            out_path (str): Root output directory where `5features/` and `3features/`
+                subfolders of metric CSVs will be written. Defaults to
+                `"../test/evaluation"`.
+
+        Returns:
+            None
+        """
+
     feature_groups = {
         "5features": ["5f_min_scores", "5f_max_scores", "5f_avg_scores"],
         "3features": ["3f_min_scores", "3f_max_scores", "3f_avg_scores"],
@@ -405,14 +479,17 @@ def run_evaluation(
                 if (feature_col, agg_fn) in agg_df.columns
                 else np.array([], dtype=float)
             )
-            results = evaluate_thresholds(scores, is_pos, feature_col, agg_fn, thresholds)
+            results = evaluate_thresholds(
+                scores, is_pos, feature_col, agg_fn, thresholds
+            )
             output_file = os.path.join(target_dir, f"{idx}_{feature_col}_{agg_fn}.csv")
             results.to_csv(output_file, index=False)
+
 
 if __name__ == "__main__":
     compute_sim(
         output_dir="../test",
-        train_csv_path="../data/historical_and_test/historical_set.csv",
+        historical_csv_path="../data/historical_and_test/historical_set.csv",
         test_csv_path="../data/historical_and_test/test_set.csv",
         database_path="../test/sample.db",
         output_filename="similarity_scores.csv",
