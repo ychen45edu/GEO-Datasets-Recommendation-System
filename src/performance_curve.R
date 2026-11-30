@@ -26,7 +26,7 @@ METRIC_LABELS <- c(
   "Precision" = expression("Precision")
 )
 
-## Funciton of Lightweight Text Grob Helper (Uniform 13pt typography) ----
+## Funciton of Lightweight Text Grob Helper  ----
 make_label_grob <- function(label, rot = 0, fontsize = 16, fontface = "plain") {
   wrap_elements(
     full = textGrob(
@@ -130,7 +130,7 @@ generate_performance_plot_grid <- function(folder_path, subplot_labels = NULL) {
   
   headers <- c("Min", "Max", "Average")
   
-  # Build all 9 subplots (Order: Row 1 [1-3], Row 2 [4-6], Row 3 [7-9])
+  # Build all 9 subplots
   plots <- imap(csv_files, function(file, idx) {
     col_title <- if (idx <= 3) headers[idx] else NULL
     sub_text  <- if (!is.null(subplot_labels)) subplot_labels[idx] else NULL
@@ -160,13 +160,13 @@ generate_performance_plot_grid <- function(folder_path, subplot_labels = NULL) {
       )
     )
   
-  # Extract the non-empty guide-box (compatible with ggplot2 >= 3.5.0 and older)
+  # Extract the non-empty guide-box
   g <- ggplotGrob(legend_plot)
   guide_grobs <- g$grobs[grep("^guide-box", g$layout$name)]
   valid_guide <- Filter(function(x) !inherits(x, "zeroGrob"), guide_grobs)[[1]]
   common_legend <- wrap_elements(full = valid_guide)
   
-  # Create unified 13pt labels
+  # Create unified labels
   global_left_label <- make_label_grob("Aggregation Function on Dataset Similarities", rot = 90, fontsize = 20, fontface = "plain")
   row_labels        <- map(headers, ~ make_label_grob(.x, rot = 90, fontsize = 16, fontface = "plain"))
   right_score_label <- make_label_grob("Similarity Score", rot = -90, fontsize = 20, fontface = "plain")
