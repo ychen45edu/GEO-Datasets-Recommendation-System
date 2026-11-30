@@ -52,7 +52,7 @@ Follow these four sequential steps to build the database, populate all tables, g
 Run `database_construction.py` to create the SQLite database (`../test/sample.db`) and initialize its relational schema across eight tables (`series`, `publication`, `author`, `affiliation`, `publication_series`, `author_affiliation`, `author_publication`, and `author_series`):
 
 ```
-python database_construction.py
+python ./src/database_construction.py
 ```
 
 ### Step 2: Populate the Database
@@ -60,7 +60,7 @@ python database_construction.py
 Run `import_table.py` to import the corresponding table CSV files from `../data/` into `../test/sample.db`:
 
 ```
-python import_table.py
+python ./src/import_table.py
 ```
 
 ### Step 3: Compute GEO Dataset Similarity Scores
@@ -68,7 +68,7 @@ python import_table.py
 Run `compute_similarity.py` to retrieve GEO series metadata from `../test/sample.db` and the and the historical and testing data from `../data/train_test/`. For each author, the similarity scores between each test GEO dataset and every historical GEO dataset, using the minimum, maximum, or average aggregation functions:
  
 ```
-python compute_similarity.py
+python ./src/compute_similarity.py
 ```
 
 ### Step 4: Produce Performance Diagrams
@@ -76,7 +76,7 @@ python compute_similarity.py
 Run `performance_curve.R` to evaluate Precision, Recall, and F1​ scores across similarity thresholds (`0.00` to `1.00` in steps of `0.05`) and generate the performance diagrams (`5f_performance_vectorVersion.pdf` and `3f_performance_vectorVersion.pdf`) in `../test/evaluation/`:
 
 ```
-Rscript performance_curve.R
+Rscript ./src/performance_curve.R
 ```
 
 
