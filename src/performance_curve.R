@@ -242,7 +242,7 @@ my_subplot_texts_5f <- c(
   "<i>\u03B1</i> = 0.5; <i>F</i>1<sub><i>max</i></sub> = 0.43; <i>R</i> = 0.71; <i>P</i> = 0.31",  # 6: Max / Average
   "<i>\u03B1</i> = 0.05; <i>F</i>1<sub><i>max</i></sub> = 0.37; <i>R</i> = 0.35; <i>P</i> = 0.39", # 7: Average / Min
   "<i>\u03B1</i> = 0.9; <i>F</i>1<sub><i>max</i></sub> = 0.31; <i>R</i> = 0.67; <i>P</i> = 0.20",  # 8: Average / Max
-  "<i>\u03B1</i> = 0.4; <i>F</i>1<sub><i>max</i></sub> = 0.40; <i>R</i> = 0.41; <i>P</i> = 0.38"   # 9: Average / Average
+  "<i>\u03B1</i> = 0.4; <i>F</i>1<sub><i>max</i></sub> = 0.39; <i>R</i> = 0.41; <i>P</i> = 0.38"   # 9: Average / Average
 )
 
 
