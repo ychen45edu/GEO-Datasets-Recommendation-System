@@ -112,4 +112,4 @@ def construct_db(path="../test/sample.db"):
     conn.close()
 
 if __name__ == "__main__":
-    construct_db("../test/sample.db")
+    construct_db("./test/sample.db")
