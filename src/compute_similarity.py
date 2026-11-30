@@ -435,8 +435,8 @@ def evaluate_thresholds(
 
 
 def run_evaluation(
-    input_csv: str = "../test/similarity_scores.csv",
-    out_path: str = "../test/evaluation",
+    input_csv: str = "./test/similarity_scores.csv",
+    out_path: str = "./test/evaluation",
 ) -> None:
     """
         Exports threshold-based evaluation metrics (TP, FP, FN, TN, Recall, Precision,
