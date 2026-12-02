@@ -65,7 +65,7 @@ python ./src/import_table.py
 
 ### Step 3: Compute GEO Dataset Similarity Scores
 
-Run `compute_similarity.py` to retrieve GEO series metadata from `../test/sample.db` and the historical and testing data from `./data/train_test/`, and compute the similarity scores between each test GEO dataset and every historical GEO dataset, using the minimum, maximum, or average aggregation functions:
+Run `compute_similarity.py` to retrieve the GEO series metadata from `./test/sample.db` and the historical and testing data from `./data/train_test/`, and compute the similarity scores between each test GEO dataset and every historical GEO dataset, using the minimum, maximum, or average aggregation functions:
  
 ```
 python ./src/compute_similarity.py
