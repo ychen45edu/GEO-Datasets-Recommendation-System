@@ -24,14 +24,14 @@ Finding relevant genomic datasets within public repositories like NCBI GEO often
 
 ---
 
-### Prerequisites & Environment Requirements
+## Prerequisites & Environment Requirements
 
 Before running the pipeline, ensure your environment meets the following software version requirements:
 
 - **Python:** `>= 3.8` 
 - **R:** `4.2.2` 
 
-Then install requirements:
+Then install required dependencies:
 ```
 pip install -r requirements.txt
 ```
@@ -42,14 +42,14 @@ Rscript ./src/install.R
 
 ## Workflow & Execution
 
-Follow these four sequential steps to build the database, populate all tables, generate author recommendations, and export the evaluation figures.
+Follow these four sequential steps to build the database, populate all tables, compute GEO dataset similarity scores, and export the evaluation figures.
 
 
 
 
 ### Step 1: Initialize the Empty Database
 
-Run `database_construction.py` to create the SQLite database (`../test/sample.db`) and initialize its relational schema across eight tables (`series`, `publication`, `author`, `affiliation`, `publication_series`, `author_affiliation`, `author_publication`, and `author_series`):
+Run `database_construction.py` to create the SQLite database (`./test/sample.db`) and initialize its relational schema across eight tables (`series`, `publication`, `author`, `affiliation`, `publication_series`, `author_affiliation`, `author_publication`, and `author_series`):
 
 ```
 python ./src/database_construction.py
@@ -57,7 +57,7 @@ python ./src/database_construction.py
 
 ### Step 2: Populate the Database
 
-Run `import_table.py` to import the corresponding table CSV files from `../data/` into `../test/sample.db`:
+Run `import_table.py` to import the corresponding table CSV files from `./data/` into `./test/sample.db`:
 
 ```
 python ./src/import_table.py
@@ -73,7 +73,7 @@ python ./src/compute_similarity.py
 
 ### Step 4: Produce Performance Diagrams
 
-Run `performance_curve.R` to evaluate Precision, Recall, and F1​ scores across similarity thresholds (`0.00` to `1.00` in steps of `0.05`) and generate the performance diagrams (`5f_performance_vectorVersion.pdf` and `3f_performance_vectorVersion.pdf`) in `../test/evaluation/`:
+Run `performance_curve.R` to evaluate Precision, Recall, and F1 scores across similarity thresholds (`0.00` to `1.00` in steps of `0.05`) and generate the performance diagrams (`5f_performance_vectorVersion.pdf` and `3f_performance_vectorVersion.pdf`) in `./test/evaluation/`:
 
 ```
 Rscript ./src/performance_curve.R
@@ -84,10 +84,10 @@ Rscript ./src/performance_curve.R
 - **Yu Bin (Gary) Chen**  
   - The University of Texas Health Science Center at Houston (UTHealth)  
   - Email: [yu.bin.chen@uth.tmc.edu](mailto:yu.bin.chen@uth.tmc.edu)  
-  - GitHub: [@ychen45edu](https://github.com/your-username)
+  - GitHub: [@ychen45edu](https://github.com/ychen45edu)
 
 - **Tru Cao**  
   - The University of Texas Health Science Center at Houston (UTHealth)  
   - Email: [tru.cao@uth.tmc.edu](mailto:tru.cao@uth.tmc.edu)  
 
-For questions regarding database schemas, scripts, or reproducibility requests, please open an issue in this repository or contact the author directly.
+For questions regarding database schemas, scripts, or reproducibility requests, please open an issue in this repository or contact the authors directly.
