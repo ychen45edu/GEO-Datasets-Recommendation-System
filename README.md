@@ -9,6 +9,7 @@
 
 ## Table of Contents
 - [Overview](#overview)
+- [Prerequisites & Environment Requirements](#prerequisites--environment-requirements)
 - [Workflow & Execution](#workflow--execution)
 - [Author & Contact](#author--contact)
 
